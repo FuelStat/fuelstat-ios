@@ -142,6 +142,10 @@ private struct SignInForm: View {
     @State private var errorMessage: String?
     @State private var showingServer = false
     @State private var showingForgotPassword = false
+    /// Registration answered `202`: a mail went to this address, the account exists only after its link (#89).
+    @State private var confirmationSentTo: String?
+    /// Shows the hint about the mail link in the sign-in form after such a registration.
+    @State private var registeredRecently = false
 
     @FocusState private var focused: Field?
 
@@ -167,23 +171,27 @@ private struct SignInForm: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                if needsMFA {
+                if let address = confirmationSentTo {
+                    confirmationStep(address)
+                } else if needsMFA {
                     mfaStep
                 } else {
                     credentialsStep
                 }
 
-                if let errorMessage {
+                if confirmationSentTo == nil, let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(Theme.Status.overdue)
                 }
 
-                PrimaryButton(title: needsMFA ? "Bestätigen" : (mode == .login ? "Anmelden" : "Konto erstellen"),
-                              isLoading: isWorking, action: submit)
-                    .disabled(!canSubmit)
+                if confirmationSentTo == nil {
+                    PrimaryButton(title: needsMFA ? "Bestätigen" : (mode == .login ? "Anmelden" : "Konto erstellen"),
+                                  isLoading: isWorking, action: submit)
+                        .disabled(!canSubmit)
+                }
 
-                if !needsMFA {
+                if !needsMFA && confirmationSentTo == nil {
                     Button(mode == .login ? "Noch kein Konto? Registrieren" : "Schon ein Konto? Anmelden") {
                         mode = mode == .login ? .register : .login
                     }
@@ -252,9 +260,41 @@ private struct SignInForm: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
+                if registeredRecently {
+                    Label("Gerade registriert? Öffne zuerst den Link aus der Mail und gib dort dein Passwort ein.",
+                          systemImage: "envelope")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Button("Passwort vergessen?") { showingForgotPassword = true }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.brand)
+            }
+        }
+    }
+
+    /// After a registration with `202`: nothing is signed in yet; the account is created when the link is opened.
+    private func confirmationStep(_ address: String) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Image(systemName: "envelope.badge")
+                .font(.system(size: 44))
+                .foregroundStyle(Theme.brand)
+                .accessibilityHidden(true)
+            Text("Fast geschafft")
+                .font(.largeTitle.bold())
+                .foregroundStyle(Theme.brandDeep)
+                .accessibilityAddTraits(.isHeader)
+            Text("Wir haben dir eine Mail an \(address) geschickt. Öffne den Link darin und gib dort dein Passwort ein, dann legen wir dein Konto an. Der Link gilt 7 Tage.")
+                .font(.body)
+            Text("Keine Mail? Schau im Spam-Ordner nach. Gibt es zu der Adresse schon ein Konto, bekommst du stattdessen einen Hinweis mit dem Weg zur Anmeldung.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            PrimaryButton(title: "Zur Anmeldung", isLoading: false) {
+                email = address
+                password = ""
+                confirmationSentTo = nil
+                registeredRecently = true
+                mode = .login
             }
         }
     }
@@ -329,7 +369,13 @@ private struct SignInForm: View {
                 case .login:
                     try await auth.login(email: email, password: password, code: needsMFA ? mfaCode : nil)
                 case .register:
-                    try await auth.register(email: email, password: password)
+                    if case .confirmationPending(let address) = try await auth.register(email: email, password: password) {
+                        let target = address ?? email
+                        confirmationSentTo = target
+                        AccessibilityNotification.Announcement(
+                            String(localized: "Mail verschickt an \(target). Öffne den Link darin, um dein Konto anzulegen.")
+                        ).post()
+                    }
                 }
             } catch let error as APIError where error.code == "mfa_required" {
                 if needsMFA {

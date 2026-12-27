@@ -168,6 +168,10 @@ self-hosted servers can be entered on the sign-in screen):
 - Home Screen quick actions (long press on the icon): Tanken, Laden, vehicles
 - Welcome screen, sign-in with labelled fields, 2FA as six digit boxes
   (one-time-code autofill), own server under "Eigener Server"
+- Registration with mail confirmation (#89): on servers with a mail server
+  the account only exists after the link in the mail (`202` without a token,
+  FuelStat/fuelstat#141); the app shows "Fast geschafft" with the address and
+  leads to sign-in. Self-hosted servers without mail sign in at once (`201`)
 - Sign in / register (incl. 2FA code) with a device session
   (FuelStat/fuelstat#117): a 30-minute access token and a one-time refresh
   token in the Keychain, renewed through `/auth/session/refresh` shortly

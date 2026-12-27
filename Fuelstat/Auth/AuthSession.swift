@@ -92,10 +92,19 @@ final class AuthSession {
         await refreshUser()
     }
 
-    func register(email: String, password: String) async throws {
-        let response = try await api.register(email: email, password: password, device: Self.device)
-        await signIn(response)
-        await refreshUser()
+    /// Signs in when the server answers with a token. With `.confirmationPending` nothing is signed in: the account
+    /// only exists after the link in the mail (fuelstat-ios #89); the address is kept for the sign-in form.
+    @discardableResult
+    func register(email: String, password: String) async throws -> RegistrationAnswer {
+        switch try await api.register(email: email, password: password, device: Self.device) {
+        case .signedIn(let response):
+            await signIn(response)
+            await refreshUser()
+            return .signedIn
+        case .confirmationPending(let address):
+            prefillEmail = address ?? email
+            return .confirmationPending(email: address ?? email)
+        }
     }
 
     /// This iPhone as the API lists it under the signed-in devices (FuelStat/fuelstat#117). Since iOS 16 the
@@ -231,8 +240,13 @@ final class AuthSession {
             }
         case .emailConfirmed(let server):
             if MailServer.matches(linkServer: server, current: api.baseURL) {
-                mailLinkNotice = String(localized: "Deine E-Mail-Adresse ist bestätigt.")
-                Task { await refreshUser() }
+                if token == nil {
+                    // Signed out: the link came from a new registration, the account exists only now (#89)
+                    mailLinkNotice = String(localized: "Dein Konto ist angelegt. Melde dich jetzt mit deiner E-Mail-Adresse und deinem Passwort an.")
+                } else {
+                    mailLinkNotice = String(localized: "Deine E-Mail-Adresse ist bestätigt.")
+                    Task { await refreshUser() }
+                }
             } else {
                 mailLinkNotice = wrongServerNotice(server)
             }

@@ -30,6 +30,9 @@ enum APIError: LocalizedError, Equatable {
             case "resend_too_soon": String(localized: "Bitte warte eine Minute, bevor du die Mail erneut anforderst.")
             case "invalid_token": String(localized: "Der Code ist ungültig oder wurde schon benutzt.")
             case "token_expired": String(localized: "Der Code ist abgelaufen. Fordere eine neue Mail an.")
+            case "password_required":
+                String(localized: "Bitte gib das Passwort ein, das du bei der Registrierung gewählt hast.")
+            case "invalid_password": String(localized: "Das Passwort stimmt nicht mit dem bei der Registrierung überein.")
             case "vehicle_archived":
                 String(localized: "Dieses Fahrzeug ist archiviert (verkauft oder stillgelegt) und nur lesbar. Aktiviere es wieder, um etwas zu ändern.")
             case "charge_fields_kwh_only": String(localized: "Ladeangaben gibt es nur bei Ladevorgängen.")
@@ -204,9 +207,23 @@ struct APIClient {
         return try await send("auth/login", method: "POST", body: body, token: nil)
     }
 
-    func register(email: String, password: String, device: DeviceInfo?) async throws -> AuthResponse {
-        try await send("auth/register", method: "POST", body: Credentials(email: email, password: password,
-                                                                         device: device), token: nil)
+    /// Both answers are successes: `201` with a token, or `202 { verificationRequired, email }` without one.
+    func register(email: String, password: String, device: DeviceInfo?) async throws -> RegisterResult {
+        var request = makeRequest("auth/register", method: "POST", query: [], token: nil)
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(Credentials(email: email, password: password, device: device))
+        let body = try await data(for: request, token: nil)
+        switch RegistrationAnswer.classify(body) {
+        case .signedIn:
+            guard let response = try? JSONDecoder().decode(AuthResponse.self, from: body) else {
+                throw APIError.invalidResponse
+            }
+            return .signedIn(response)
+        case .confirmationPending(let address):
+            return .confirmationPending(email: address)
+        case nil:
+            throw APIError.invalidResponse
+        }
     }
 
     /// Swaps the refresh token of the device session for a new pair. Sent without a bearer token.
