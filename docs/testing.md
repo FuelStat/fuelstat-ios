@@ -93,8 +93,19 @@ truth, so figures must match the web app exactly.
 - [ ] "Eigener Server": invalid address is rejected with a message; valid
       address signs in; "Standardserver verwenden" goes back to the hosted
       service
-- [ ] "Konto erstellen" registers a new account (only if
-      `registration_enabled` is true in `/health`)
+- [ ] "Konto erstellen" on the **hosted service** (mail server, #89): the
+      screen "Fast geschafft" names the address, VoiceOver reads "Mail
+      verschickt …"; nothing is signed in. Signing in before opening the link
+      fails with "E-Mail oder Passwort ist falsch" and the form shows the hint
+      "Gerade registriert? …". The mail link asks for the password in the
+      browser; "Zurück zur Biazu-App" opens the app with "Dein Konto ist
+      angelegt …"; then sign in with the address already filled in
+- [ ] "Konto erstellen" with an address that **already has an account**:
+      the same screen "Fast geschafft" (the API does not reveal it); the mail
+      is the hint "Du hast schon ein Konto"
+- [ ] "Konto erstellen" on a **self-hosted server without mail server**:
+      signed in at once, as before (only if `registration_enabled` is true in
+      `/health`)
 - [ ] "Passwort vergessen?" sends the reset mail **(hosted only)**; "Ich habe
       den Code aus der Mail" takes the code **or the whole pasted link**, a
       new password of at least 8 characters changes it, then sign in with

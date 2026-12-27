@@ -148,6 +148,13 @@ struct AuthResponse: Decodable {
     let user: APIUser
 }
 
+/// Result of `POST /auth/register` (fuelstat-ios #89): signed in at once (`201`, self-hosted without mail server), or a
+/// mail went out and the account only exists after its link (`202`, no token).
+enum RegisterResult {
+    case signedIn(AuthResponse)
+    case confirmationPending(email: String?)
+}
+
 /// Response of `POST /auth/refresh` and `POST /auth/password`. From an app with a device session the password
 /// change also returns a new refresh token, because it ends all sessions including this one.
 struct TokenResponse: Decodable {
